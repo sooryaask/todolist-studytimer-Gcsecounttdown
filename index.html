@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="en" data-layout="0">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Daily Todo</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ─── CSS VARIABLES PER LAYOUT ──────────────────────────────── */
+
+    html {
+      --bg: #ffffff;
+      --surface: #f8f9fa;
+      --text: #111827;
+      --muted: #6b7280;
+      --accent: #111827;
+      --accent-fg: #ffffff;
+      --border: #e5e7eb;
+      --done-text: #9ca3af;
+      --radius: 8px;
+      --font: system-ui, -apple-system, sans-serif;
+      --shadow: 0 1px 3px rgba(0,0,0,0.07);
+      --input-bg: #ffffff;
+      --check-fill: #111827;
+      --check-border: #d1d5db;
+    }
+
+    /* Night */
+    html[data-layout="1"] {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-fg: #ffffff;
+      --border: #334155;
+      --done-text: #475569;
+      --radius: 12px;
+      --shadow: 0 4px 14px rgba(0,0,0,0.5);
+      --input-bg: #1e293b;
+      --check-fill: #3b82f6;
+      --check-border: #475569;
+    }
+
+    /* Paper */
+    html[data-layout="2"] {
+      --bg: #fef6e8;
+      --surface: #fdeecf;
+      --text: #3d2b1f;
+      --muted: #9a7258;
+      --accent: #b5451b;
+      --accent-fg: #fef6e8;
+      --border: #e2c89a;
+      --done-text: #b8997a;
+      --radius: 3px;
+      --shadow: 2px 2px 0 #d4b08c;
+      --input-bg: #fef6e8;
+      --check-fill: #b5451b;
+      --check-border: #c9a070;
+      --font: 'Georgia', 'Times New Roman', serif;
+    }
+
+    /* Terminal */
+    html[data-layout="3"] {
+      --bg: #0a0a0a;
+      --surface: #111111;
+      --text: #39ff14;
+      --muted: #22aa0a;
+      --accent: #39ff14;
+      --accent-fg: #0a0a0a;
+      --border: rgba(57,255,20,0.22);
+      --done-text: #1a4a0f;
+      --radius: 0px;
+      --shadow: 0 0 12px rgba(57,255,20,0.12);
+      --input-bg: #0a0a0a;
+      --check-fill: #39ff14;
+      --check-border: rgba(57,255,20,0.35);
+      --font: 'Courier New', 'Lucida Console', monospace;
+    }
+
+    /* Soft */
+    html[data-layout="4"] {
+      --bg: #f5f0ff;
+      --surface: rgba(255,255,255,0.65);
+      --text: #4c1d95;
+      --muted: #8b5cf6;
+      --accent: #7c3aed;
+      --accent-fg: #ffffff;
+      --border: rgba(167,139,250,0.45);
+      --done-text: #c4b5fd;
+      --radius: 16px;
+      --shadow: 0 6px 28px rgba(124,58,237,0.11);
+      --input-bg: rgba(255,255,255,0.65);
+      --check-fill: #7c3aed;
+      --check-border: rgba(167,139,250,0.6);
+    }
+
+    /* ─── FONT APPLICATION ────────────────────────────────────────── */
+    html { font-family: var(--font); }
+
+    /* ─── BODY ────────────────────────────────────────────────────── */
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      transition: opacity 0.22s ease;
+    }
+
+    html[data-layout="4"] body {
+      background: linear-gradient(135deg, #fce7f3 0%, #ede9fe 100%);
+    }
+
+    /* Terminal scanlines */
+    html[data-layout="3"] body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg, transparent, transparent 3px,
+        rgba(0,0,0,0.04) 3px, rgba(0,0,0,0.04) 4px
+      );
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    /* ─── APP SHELL ───────────────────────────────────────────────── */
+    .app {
+      max-width: 580px;
+      margin: 0 auto;
+      padding: 56px 28px 80px;
+    }
+
+    /* ─── HEADER ─────────────────────────────────────────────────── */
+    .header { margin-bottom: 40px; }
+
+    .date-label {
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    html[data-layout="3"] .date-label::before { content: '> '; }
+
+    h1 {
+      font-size: 38px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1;
+    }
+    html[data-layout="2"] h1 { font-weight: normal; font-size: 44px; }
+    html[data-layout="3"] h1 { font-size: 26px; letter-spacing: 0.04em; }
+    html[data-layout="3"] h1::before { content: '// '; opacity: 0.35; font-weight: normal; }
+    html[data-layout="4"] h1 { font-weight: 800; }
+
+    .subtitle {
+      margin-top: 7px;
+      font-size: 14px;
+      color: var(--muted);
+      min-height: 20px;
+    }
+
+    /* ─── INPUT ROW ───────────────────────────────────────────────── */
+    .input-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 28px;
+    }
+
+    .task-input {
+      flex: 1;
+      padding: 12px 16px;
+      background: var(--input-bg);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 15px;
+      font-family: var(--font);
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .task-input::placeholder { color: var(--muted); opacity: 0.65; }
+    .task-input:focus { border-color: var(--accent); }
+    html[data-layout="4"] .task-input { backdrop-filter: blur(8px); }
+
+    .add-btn {
+      padding: 12px 22px;
+      background: var(--accent);
+      color: var(--accent-fg);
+      border: none;
+      border-radius: var(--radius);
+      font-size: 15px;
+      font-family: var(--font);
+      cursor: pointer;
+      font-weight: 600;
+      transition: opacity 0.15s, transform 0.1s;
+      white-space: nowrap;
+    }
+    .add-btn:hover { opacity: 0.82; }
+    .add-btn:active { transform: scale(0.97); }
+
+    html[data-layout="3"] .add-btn {
+      background: transparent;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      letter-spacing: 0.04em;
+    }
+    html[data-layout="3"] .add-btn:hover {
+      background: var(--accent);
+      color: var(--accent-fg);
+    }
+
+    /* ─── TASK LIST ───────────────────────────────────────────────── */
+    .task-list { margin-bottom: 16px; }
+
+    .task-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 16px;
+      margin-bottom: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      animation: slideIn 0.18s ease;
+    }
+
+    /* Minimal: borderless list style */
+    html[data-layout="0"] .task-item {
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      border-radius: 0;
+      box-shadow: none;
+      padding: 14px 2px;
+      margin-bottom: 0;
+    }
+
+    /* Soft: glassmorphism */
+    html[data-layout="4"] .task-item { backdrop-filter: blur(10px); }
+
+    /* Show delete on hover */
+    .task-item:hover .task-del { opacity: 1; }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Checkbox */
+    .task-check {
+      width: 20px;
+      height: 20px;
+      border: 1.5px solid var(--check-border);
+      border-radius: 50%;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.12s, border-color 0.12s;
+      user-select: none;
+    }
+    html[data-layout="2"] .task-check { border-radius: 2px; }
+    html[data-layout="3"] .task-check { border-radius: 0; }
+
+    .task-item.done .task-check {
+      background: var(--check-fill);
+      border-color: var(--check-fill);
+    }
+    .task-item.done .task-check::after {
+      content: '✓';
+      color: var(--bg);
+      font-size: 11px;
+      font-weight: bold;
+      font-family: system-ui;
+    }
+    html[data-layout="3"] .task-item.done .task-check::after { content: 'x'; }
+
+    /* Text */
+    .task-text {
+      flex: 1;
+      font-size: 15px;
+      color: var(--text);
+      line-height: 1.45;
+      word-break: break-word;
+    }
+    .task-item.done .task-text {
+      text-decoration: line-through;
+      color: var(--done-text);
+    }
+
+    /* Delete */
+    .task-del {
+      opacity: 0;
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 15px;
+      padding: 2px 6px;
+      transition: opacity 0.12s, color 0.12s;
+      line-height: 1;
+      font-family: system-ui;
+      flex-shrink: 0;
+    }
+    .task-del:hover { color: #ef4444; }
+    html[data-layout="3"] .task-del:hover { color: #ff3333; }
+
+    /* Stats */
+    .stats {
+      font-size: 13px;
+      color: var(--muted);
+      padding: 6px 0;
+      min-height: 26px;
+    }
+    html[data-layout="0"] .stats { padding: 18px 2px 4px; }
+    html[data-layout="3"] .stats:not(:empty)::before { content: '> '; }
+
+    /* Empty state */
+    .empty-state {
+      padding: 44px 20px;
+      text-align: center;
+      color: var(--muted);
+    }
+    .empty-icon { font-size: 26px; margin-bottom: 10px; line-height: 1; }
+    .empty-msg { font-size: 14px; }
+    html[data-layout="3"] .empty-state { text-align: left; padding: 24px 0; }
+    html[data-layout="3"] .empty-icon { display: none; }
+    html[data-layout="3"] .empty-msg::before {
+      content: '> no tasks found\a> add one above';
+      white-space: pre;
+    }
+    html[data-layout="3"] .empty-msg-inner { display: none; }
+
+    /* ─── LAYOUT SECTION ──────────────────────────────────────────── */
+    .layout-section {
+      margin-top: 52px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+    }
+
+    .layout-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+    html[data-layout="3"] .layout-label::before { content: '// '; }
+
+    .layout-controls {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    /* Toggle button */
+    .auto-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      background: transparent;
+      border: 1.5px solid var(--border);
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 12px;
+      color: var(--muted);
+      font-family: var(--font);
+      transition: border-color 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+    .auto-toggle:hover { border-color: var(--accent); color: var(--text); }
+    .auto-toggle.on { border-color: var(--accent); color: var(--accent); }
+
+    .toggle-pip {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background 0.15s;
+      flex-shrink: 0;
+    }
+    .auto-toggle.on .toggle-pip { background: var(--accent); }
+
+    /* Layout dots */
+    .layout-dots { display: flex; gap: 10px; align-items: flex-start; }
+
+    .dot-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dot-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2.5px solid transparent;
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.15s;
+      flex-shrink: 0;
+    }
+    .dot-btn:hover { transform: scale(1.18); }
+    .dot-btn.selected { border-color: var(--accent); transform: scale(1.1); }
+
+    .dot-btn[data-t="0"] { background: #f0f0f0; box-shadow: inset 0 0 0 1px #d1d5db; }
+    .dot-btn[data-t="1"] { background: #0f172a; }
+    .dot-btn[data-t="2"] { background: #fef6e8; box-shadow: inset 0 0 0 1px #d4b08c; }
+    .dot-btn[data-t="3"] { background: #0a0a0a; box-shadow: inset 0 0 0 1px rgba(57,255,20,0.35); }
+    .dot-btn[data-t="4"] { background: linear-gradient(135deg, #fce7f3, #ede9fe); }
+
+    .dot-name {
+      font-size: 9px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    /* ─── TIMER SECTION ──────────────────────────────────────────── */
+    .timer-section {
+      margin-bottom: 36px;
+      padding-bottom: 32px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .technique-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tech-tab {
+      padding: 5px 13px;
+      background: transparent;
+      border: 1.5px solid var(--border);
+      border-radius: 999px;
+      font-size: 12px;
+      font-family: var(--font);
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tech-tab:hover { border-color: var(--accent); color: var(--text); }
+    .tech-tab.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+    html[data-layout="3"] .tech-tab { border-radius: 0; letter-spacing: 0.04em; }
+
+    .tech-desc {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 22px;
+      line-height: 1.5;
+    }
+    html[data-layout="3"] .tech-desc::before { content: '// '; }
+
+    /* Ring */
+    .ring-wrap {
+      position: relative;
+      width: 160px;
+      height: 160px;
+      margin: 0 auto 22px;
+    }
+
+    .ring-svg {
+      width: 160px;
+      height: 160px;
+      transform: rotate(-90deg);
+    }
+
+    .ring-bg {
+      fill: none;
+      stroke: var(--border);
+      stroke-width: 7;
+    }
+
+    .ring-fg {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 7;
+      stroke-linecap: round;
+      stroke-dasharray: 327;
+      stroke-dashoffset: 0;
+      transition: stroke-dashoffset 0.8s linear, stroke 0.4s ease;
+    }
+    html[data-layout="3"] .ring-fg {
+      stroke-linecap: square;
+      filter: drop-shadow(0 0 5px var(--accent));
+    }
+
+    /* Break: ring turns green */
+    .timer-section.on-break .ring-fg { stroke: #059669; }
+    html[data-layout="1"] .timer-section.on-break .ring-fg { stroke: #34d399; }
+    html[data-layout="3"] .timer-section.on-break .ring-fg { stroke: #00ff88; filter: drop-shadow(0 0 5px #00ff88); }
+    html[data-layout="4"] .timer-section.on-break .ring-fg { stroke: #34d399; }
+
+    .ring-inner {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+    }
+
+    .timer-phase {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      color: var(--muted);
+    }
+
+    .timer-display {
+      font-size: 32px;
+      font-weight: 700;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      line-height: 1;
+    }
+    html[data-layout="2"] .timer-display { font-weight: normal; font-size: 28px; }
+    html[data-layout="3"] .timer-display { font-size: 22px; letter-spacing: 0.06em; }
+
+    .session-dots {
+      display: flex;
+      gap: 5px;
+      margin-top: 5px;
+      min-height: 8px;
+      align-items: center;
+    }
+
+    .s-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--border);
+      transition: background 0.2s;
+    }
+    .s-dot.done { background: var(--accent); }
+    html[data-layout="3"] .s-dot { border-radius: 0; }
+
+    /* Controls */
+    .timer-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .t-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      cursor: pointer;
+      color: var(--text);
+      font-family: system-ui;
+      transition: border-color 0.15s, color 0.15s, background 0.15s;
+    }
+    .t-btn:hover { border-color: var(--accent); color: var(--accent); }
+    html[data-layout="4"] .t-btn { backdrop-filter: blur(8px); }
+
+    .t-btn-sm { width: 38px; height: 38px; font-size: 15px; border-radius: 50%; }
+    .t-btn-lg { width: 54px; height: 54px; font-size: 21px; border-radius: 50%; }
+    html[data-layout="3"] .t-btn-sm,
+    html[data-layout="3"] .t-btn-lg { border-radius: 0; }
+
+    .t-btn-play.is-running {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: var(--accent);
+    }
+
+    /* Break banner */
+    .break-banner {
+      display: none;
+      text-align: center;
+      font-size: 12px;
+      color: #059669;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      padding: 4px 0 0;
+    }
+    html[data-layout="1"] .break-banner { color: #34d399; }
+    html[data-layout="3"] .break-banner { color: #00ff88; text-align: left; }
+    html[data-layout="3"] .break-banner::before { content: '> '; }
+    html[data-layout="4"] .break-banner { color: #34d399; }
+    .timer-section.on-break .break-banner { display: block; }
+
+    /* ─── EXAMS SECTION ──────────────────────────────────────────── */
+    .exams-section {
+      margin-top: 44px;
+    }
+
+    .exams-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .exams-section-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+    }
+    html[data-layout="3"] .exams-section-label::before { content: '// '; }
+
+    .exams-next {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .exam-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      margin-bottom: 5px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    html[data-layout="0"] .exam-row {
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      border-radius: 0;
+      padding: 11px 2px;
+      margin-bottom: 0;
+    }
+    html[data-layout="4"] .exam-row { backdrop-filter: blur(8px); }
+    .exam-row.past { opacity: 0.3; }
+
+    .exam-badge {
+      font-size: 17px;
+      font-weight: 700;
+      min-width: 46px;
+      text-align: center;
+      padding: 4px 7px;
+      border-radius: calc(var(--radius) - 1px);
+      flex-shrink: 0;
+      line-height: 1.15;
+    }
+    html[data-layout="3"] .exam-badge { border-radius: 0; }
+
+    .badge-unit {
+      display: block;
+      font-size: 8px;
+      font-weight: 400;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      opacity: 0.7;
+      line-height: 1;
+      margin-top: 1px;
+    }
+
+    .exam-badge[data-urg="urgent"] { background: #dc2626; color: #fff; }
+    .exam-badge[data-urg="soon"]   { background: #d97706; color: #fff; }
+    .exam-badge[data-urg="later"]  { background: var(--surface); color: var(--muted); border: 1px solid var(--border); }
+    .exam-badge[data-urg="today"]  { background: #7c3aed; color: #fff; }
+    .exam-badge[data-urg="past"]   { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+
+    html[data-layout="1"] .exam-badge[data-urg="urgent"] { background: #ef4444; }
+    html[data-layout="3"] .exam-badge[data-urg="urgent"] { background: transparent; color: #ff3333; border: 1px solid #ff3333; }
+    html[data-layout="3"] .exam-badge[data-urg="soon"]   { background: transparent; color: #ffaa00; border: 1px solid #ffaa00; }
+    html[data-layout="3"] .exam-badge[data-urg="today"]  { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+    html[data-layout="3"] .exam-badge[data-urg="later"]  { border-color: var(--border); }
+
+    .exam-details { flex: 1; min-width: 0; }
+
+    .exam-subject {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    html[data-layout="2"] .exam-subject { font-weight: normal; }
+
+    .exam-paper {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .exam-when { text-align: right; flex-shrink: 0; }
+
+    .exam-date {
+      font-size: 12px;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .exam-time {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .exams-show-btn {
+      width: 100%;
+      margin-top: 6px;
+      padding: 9px;
+      background: transparent;
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      color: var(--muted);
+      font-family: var(--font);
+      font-size: 12px;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .exams-show-btn:hover { border-color: var(--accent); color: var(--accent); }
+    html[data-layout="3"] .exams-show-btn { border-radius: 0; border-style: solid; }
+
+    /* ─── RESPONSIVE ──────────────────────────────────────────────── */
+    @media (max-width: 480px) {
+      .app { padding: 36px 18px 60px; }
+      h1 { font-size: 30px; }
+      html[data-layout="2"] h1 { font-size: 34px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <header class="header">
+      <div class="date-label" id="dateLabel"></div>
+      <h1>Today</h1>
+      <div class="subtitle" id="subtitle"></div>
+    </header>
+
+    <div class="timer-section" id="timerSection">
+
+      <div class="technique-tabs">
+        <button class="tech-tab active" data-tech="pomodoro">Pomodoro</button>
+        <button class="tech-tab" data-tech="5217">52 / 17</button>
+        <button class="tech-tab" data-tech="ultradian">Ultradian</button>
+      </div>
+      <div class="tech-desc" id="techDesc">25 min focus · 5 min break · 15 min long break after 4 sessions</div>
+
+      <div class="ring-wrap">
+        <svg class="ring-svg" viewBox="0 0 120 120" aria-hidden="true">
+          <circle class="ring-bg" cx="60" cy="60" r="52"/>
+          <circle class="ring-fg" id="ringFg" cx="60" cy="60" r="52"/>
+        </svg>
+        <div class="ring-inner">
+          <div class="timer-phase" id="timerPhase">FOCUS</div>
+          <div class="timer-display" id="timerDisplay">25:00</div>
+          <div class="session-dots" id="sessionDots"></div>
+        </div>
+      </div>
+
+      <div class="timer-controls">
+        <button class="t-btn t-btn-sm" id="tReset" title="Reset">↺</button>
+        <button class="t-btn t-btn-lg t-btn-play" id="tPlay" title="Start / Pause">▶</button>
+        <button class="t-btn t-btn-sm" id="tSkip" title="Skip to next phase">⏭</button>
+      </div>
+
+      <div class="break-banner" id="breakBanner">☕ Take a break — you earned it.</div>
+
+    </div>
+
+    <div class="input-row">
+      <input
+        class="task-input"
+        id="taskInput"
+        type="text"
+        placeholder="Add a task…"
+        autocomplete="off"
+        maxlength="200"
+      />
+      <button class="add-btn" id="addBtn">Add</button>
+    </div>
+
+    <div class="task-list" id="taskList"></div>
+    <div class="stats" id="stats"></div>
+
+    <div class="exams-section">
+      <div class="exams-header">
+        <span class="exams-section-label">GCSE Exams</span>
+        <span class="exams-next" id="examsNext"></span>
+      </div>
+      <div id="examsList"></div>
+    </div>
+
+    <div class="layout-section">
+      <div class="layout-label">Layout</div>
+      <div class="layout-controls">
+        <button class="auto-toggle" id="autoToggle">
+          <span class="toggle-pip"></span>
+          <span id="toggleLabel">Daily rotation</span>
+        </button>
+        <div class="layout-dots">
+          <div class="dot-wrap">
+            <button class="dot-btn" data-t="0"></button>
+            <span class="dot-name">Minimal</span>
+          </div>
+          <div class="dot-wrap">
+            <button class="dot-btn" data-t="1"></button>
+            <span class="dot-name">Night</span>
+          </div>
+          <div class="dot-wrap">
+            <button class="dot-btn" data-t="2"></button>
+            <span class="dot-name">Paper</span>
+          </div>
+          <div class="dot-wrap">
+            <button class="dot-btn" data-t="3"></button>
+            <span class="dot-name">Terminal</span>
+          </div>
+          <div class="dot-wrap">
+            <button class="dot-btn" data-t="4"></button>
+            <span class="dot-name">Soft</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // ─── CONSTANTS ───────────────────────────────────────────────────
+    const DAYS   = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+    const MONTHS = ['January','February','March','April','May','June',
+                    'July','August','September','October','November','December'];
+    const LAYOUT_NAMES = ['Minimal','Night','Paper','Terminal','Soft'];
+    const STORE_KEY = 'daily-todo-v1';
+
+    // ─── STATE ────────────────────────────────────────────────────────
+    let state = {
+      tasks: [],         // {id, text, done, date}
+      autoRotate: true,
+      pinned: 0          // used when autoRotate is false
+    };
+
+    function todayKey() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    }
+
+    function dayOfYear() {
+      const now = new Date();
+      const start = new Date(now.getFullYear(), 0, 0);
+      return Math.floor((now - start) / 86400000);
+    }
+
+    // ─── PERSISTENCE ─────────────────────────────────────────────────
+    function load() {
+      try {
+        const raw = localStorage.getItem(STORE_KEY);
+        if (raw) Object.assign(state, JSON.parse(raw));
+        // Keep only today's tasks
+        const today = todayKey();
+        state.tasks = (state.tasks || []).filter(t => t.date === today);
+      } catch(e) { /* fresh start */ }
+    }
+
+    function save() {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch(e) {}
+    }
+
+    // ─── LAYOUT ──────────────────────────────────────────────────────
+    function activeLayout() {
+      return state.autoRotate ? dayOfYear() % 5 : state.pinned;
+    }
+
+    function applyLayout(idx, animate) {
+      if (animate) {
+        document.body.style.opacity = '0';
+        setTimeout(() => {
+          document.documentElement.setAttribute('data-layout', idx);
+          document.body.style.opacity = '1';
+          syncDots(idx);
+        }, 220);
+      } else {
+        document.documentElement.setAttribute('data-layout', idx);
+        syncDots(idx);
+      }
+      syncToggle();
+    }
+
+    function syncDots(idx) {
+      document.querySelectorAll('.dot-btn').forEach(b => {
+        b.classList.toggle('selected', +b.dataset.t === idx);
+      });
+    }
+
+    function syncToggle() {
+      const btn = document.getElementById('autoToggle');
+      const lbl = document.getElementById('toggleLabel');
+      btn.classList.toggle('on', state.autoRotate);
+      lbl.textContent = state.autoRotate ? 'Daily rotation: on' : 'Daily rotation: off';
+    }
+
+    // ─── TASKS ───────────────────────────────────────────────────────
+    function addTask(text) {
+      text = text.trim();
+      if (!text) return false;
+      state.tasks.push({ id: String(Date.now()), text, done: false, date: todayKey() });
+      save();
+      render();
+      return true;
+    }
+
+    function toggleTask(id) {
+      const t = state.tasks.find(t => t.id === id);
+      if (t) { t.done = !t.done; save(); render(); }
+    }
+
+    function deleteTask(id) {
+      state.tasks = state.tasks.filter(t => t.id !== id);
+      save(); render();
+    }
+
+    function escHtml(s) {
+      return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function render() {
+      const list  = document.getElementById('taskList');
+      const stats = document.getElementById('stats');
+      const sub   = document.getElementById('subtitle');
+      const tasks = state.tasks;
+
+      if (!tasks.length) {
+        list.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">✦</div>
+            <div class="empty-msg"><span class="empty-msg-inner">Nothing here yet — add your first task.</span></div>
+          </div>`;
+        stats.textContent = '';
+        sub.textContent = '';
+        return;
+      }
+
+      const done  = tasks.filter(t => t.done).length;
+      const total = tasks.length;
+      const left  = total - done;
+
+      sub.textContent   = done === total ? 'All done ✓' : `${left} task${left !== 1 ? 's' : ''} remaining`;
+      stats.textContent = `${done} of ${total} completed`;
+
+      list.innerHTML = tasks.map(t => `
+        <div class="task-item${t.done ? ' done' : ''}" data-id="${t.id}">
+          <div class="task-check" onclick="toggleTask('${t.id}')"></div>
+          <span class="task-text">${escHtml(t.text)}</span>
+          <button class="task-del" onclick="deleteTask('${t.id}')" title="Remove">✕</button>
+        </div>`).join('');
+    }
+
+    // ─── DATE DISPLAY ────────────────────────────────────────────────
+    function renderDate() {
+      const d = new Date();
+      document.getElementById('dateLabel').textContent =
+        `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+    }
+
+    // ─── GCSE EXAMS ──────────────────────────────────────────────────
+    const EXAMS = [
+      { date:'2026-05-11', name:'English Literature',              paper:'Poetry & Modern Prose',           code:'4ET1/01',    time:'09:00', dur:'2h' },
+      { date:'2026-05-12', name:'Combined Science Biology 1',      paper:'Paper 1H',                        code:'8464/B/1H',  time:'13:30', dur:'1h 15m' },
+      { date:'2026-05-13', name:'Computer Science',                paper:'Computer Systems',                code:'J277/01',    time:'13:30', dur:'1h 30m' },
+      { date:'2026-05-14', name:'Mathematics',                     paper:'Paper 1H — Non-calculator',       code:'4MA1/1H',    time:'09:00', dur:'2h' },
+      { date:'2026-05-15', name:'History',                         paper:'Crime & Punishment',               code:'1HI0/10',    time:'09:00', dur:'1h 20m' },
+      { date:'2026-05-18', name:'Combined Science Chemistry 1',    paper:'Paper 1H',                        code:'8464/C/1H',  time:'09:00', dur:'1h 15m' },
+      { date:'2026-05-19', name:'English Literature',              paper:'Modern Drama & Heritage',          code:'4ET1/02',    time:'09:00', dur:'1h 30m' },
+      { date:'2026-05-19', name:'Computer Science',                paper:'Algorithms & Programming',         code:'J277/02',    time:'13:30', dur:'1h 30m' },
+      { date:'2026-05-21', name:'English Language',                paper:'Paper 1',                         code:'4EA1/01',    time:'09:00', dur:'2h 15m' },
+      { date:'2026-06-02', name:'Combined Science Physics 1',      paper:'Paper 1H',                        code:'8464/P/1H',  time:'09:00', dur:'1h 15m' },
+      { date:'2026-06-03', name:'Mathematics',                     paper:'Paper 2H — Calculator',           code:'4MA1/2H',    time:'09:00', dur:'2h' },
+      { date:'2026-06-04', name:'History',                         paper:'Superpower Relations & Anglo-Saxon', code:'1HI0/2N', time:'09:00', dur:'1h 50m' },
+      { date:'2026-06-05', name:'English Language',                paper:'Paper 2',                         code:'4EA1/02',    time:'09:00', dur:'1h 30m' },
+      { date:'2026-06-08', name:'Combined Science Biology 2',      paper:'Paper 2H',                        code:'8464/B/2H',  time:'09:00', dur:'1h 15m' },
+      { date:'2026-06-09', name:'History',                         paper:'The USA',                         code:'1HI0/33',    time:'13:30', dur:'1h 30m' },
+      { date:'2026-06-11', name:'Food & Nutrition',                paper:'Food Prep & Nutrition',           code:'8585W',      time:'13:30', dur:'1h 45m' },
+      { date:'2026-06-12', name:'Combined Science Chemistry 2',    paper:'Paper 2H',                        code:'8464/C/2H',  time:'09:00', dur:'1h 15m' },
+    ];
+
+    function daysUntil(ds) {
+      const d = new Date(ds + 'T00:00:00');
+      const t = new Date(); t.setHours(0,0,0,0);
+      return Math.round((d - t) / 86400000);
+    }
+
+    function examUrg(days) {
+      if (days < 0)   return 'past';
+      if (days === 0) return 'today';
+      if (days <= 14) return 'urgent';
+      if (days <= 30) return 'soon';
+      return 'later';
+    }
+
+    function fmtEDate(ds) {
+      const d = new Date(ds + 'T12:00:00');
+      return `${ ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()] } ${ d.getDate() } ${ ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()] }`;
+    }
+
+    function fmtETime(t) {
+      const [h, m] = t.split(':').map(Number);
+      return `${h > 12 ? h-12 : h||12}:${String(m).padStart(2,'0')}${h >= 12 ? 'pm' : 'am'}`;
+    }
+
+    function renderExams() {
+      const list = document.getElementById('examsList');
+      const nextEl = document.getElementById('examsNext');
+      if (!list) return;
+
+      const rows = EXAMS.map(e => ({ ...e, days: daysUntil(e.date) }));
+      const coming = rows.filter(r => r.days >= 0);
+
+      nextEl.textContent = coming.length === 0 ? 'All exams complete!' :
+        coming[0].days === 0 ? 'First exam is TODAY!' :
+        `First exam in ${coming[0].days} day${coming[0].days !== 1 ? 's' : ''}`;
+
+      const LIMIT = 5;
+      const expanded = list.dataset.expanded === '1';
+      const visible = expanded ? rows : rows.slice(0, LIMIT);
+
+      list.innerHTML = visible.map(e => {
+        const urg = examUrg(e.days);
+        const num = urg === 'past' ? 'done' : urg === 'today' ? 'TODAY' : String(e.days);
+        const unit = (urg === 'past' || urg === 'today') ? '' : '<span class="badge-unit">days</span>';
+        return `<div class="exam-row${urg === 'past' ? ' past' : ''}">
+          <div class="exam-badge" data-urg="${urg}">${num}${unit}</div>
+          <div class="exam-details">
+            <div class="exam-subject">${e.name}</div>
+            <div class="exam-paper">${e.paper} · ${e.code}</div>
+          </div>
+          <div class="exam-when">
+            <div class="exam-date">${fmtEDate(e.date)}</div>
+            <div class="exam-time">${fmtETime(e.time)} · ${e.dur}</div>
+          </div>
+        </div>`;
+      }).join('');
+
+      if (rows.length > LIMIT) {
+        const rem = rows.length - LIMIT;
+        list.innerHTML += `<button class="exams-show-btn" onclick="toggleExams()">
+          ${expanded ? 'Show less' : `Show ${rem} more exams ↓`}
+        </button>`;
+      }
+    }
+
+    function toggleExams() {
+      const list = document.getElementById('examsList');
+      list.dataset.expanded = list.dataset.expanded === '1' ? '0' : '1';
+      renderExams();
+    }
+
+    // ─── TIMER ───────────────────────────────────────────────────────
+    const CIRC = 2 * Math.PI * 52;
+
+    const TECHS = {
+      pomodoro:  { work: 25*60, short:  5*60, long: 15*60, cycle: 4,
+                   desc: '25 min focus · 5 min break · 15 min long break after 4 sessions' },
+      '5217':    { work: 52*60, short: 17*60, long: 17*60, cycle: 1,
+                   desc: '52 min deep focus · 17 min break — peak productivity rhythm' },
+      ultradian: { work: 90*60, short: 20*60, long: 20*60, cycle: 1,
+                   desc: '90 min deep work · 20 min recovery — your brain\'s natural cycle' }
+    };
+
+    let tmr = {
+      tech: 'pomodoro', phase: 'work',
+      remaining: 25*60, total: 25*60,
+      running: false, tick: null, done: 0
+    };
+
+    function tmrTech() { return TECHS[tmr.tech]; }
+
+    function fmt(s) {
+      return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+    }
+
+    function tmrDraw() {
+      const fg = document.getElementById('ringFg');
+      fg.style.strokeDasharray = CIRC;
+      fg.style.strokeDashoffset = CIRC * (1 - tmr.remaining / tmr.total);
+
+      document.getElementById('timerDisplay').textContent = fmt(tmr.remaining);
+      document.getElementById('timerPhase').textContent =
+        ({ work: 'FOCUS', short: 'SHORT BREAK', long: 'LONG BREAK' })[tmr.phase];
+
+      document.getElementById('timerSection').classList.toggle('on-break', tmr.phase !== 'work');
+
+      const banner = document.getElementById('breakBanner');
+      if (tmr.phase === 'short') banner.textContent = '☕ Short break — step away for a bit.';
+      else if (tmr.phase === 'long') banner.textContent = '🧘 Long break — proper rest, you\'ve earned it.';
+
+      const play = document.getElementById('tPlay');
+      play.textContent = tmr.running ? '⏸' : '▶';
+      play.classList.toggle('is-running', tmr.running);
+
+      const t = tmrTech();
+      const dots = document.getElementById('sessionDots');
+      dots.innerHTML = t.cycle > 1
+        ? Array.from({length: t.cycle}, (_,i) =>
+            `<div class="s-dot${i < tmr.done % t.cycle ? ' done' : ''}"></div>`
+          ).join('')
+        : '';
+    }
+
+    function tmrComplete() {
+      clearInterval(tmr.tick); tmr.tick = null; tmr.running = false;
+      const t = tmrTech();
+      if (tmr.phase === 'work') {
+        tmr.done++;
+        chime(true);
+        const goLong = t.cycle > 1 && tmr.done % t.cycle === 0;
+        tmr.phase = goLong ? 'long' : 'short';
+        tmr.total = tmr.remaining = goLong ? t.long : t.short;
+        pushNotif(goLong ? '🧘 Long break time!' : '☕ Session done — take a break!');
+      } else {
+        chime(false);
+        tmr.phase = 'work';
+        tmr.total = tmr.remaining = t.work;
+        pushNotif('⏱ Break over — back to it!');
+      }
+      tmrDraw();
+      tmrStart();
+    }
+
+    function tmrStart() {
+      if (tmr.running) return;
+      tmr.running = true;
+      tmr.tick = setInterval(() => {
+        tmr.remaining = Math.max(0, tmr.remaining - 1);
+        tmrDraw();
+        if (tmr.remaining === 0) tmrComplete();
+      }, 1000);
+      tmrDraw();
+      if (typeof Notification !== 'undefined' && Notification.permission === 'default')
+        Notification.requestPermission();
+    }
+
+    function tmrPause() {
+      tmr.running = false;
+      clearInterval(tmr.tick); tmr.tick = null;
+      tmrDraw();
+    }
+
+    function tmrReset() {
+      clearInterval(tmr.tick); tmr.tick = null; tmr.running = false;
+      tmr.phase = 'work';
+      tmr.total = tmr.remaining = tmrTech().work;
+      tmrDraw();
+    }
+
+    function tmrSkip() {
+      const wasRunning = tmr.running;
+      clearInterval(tmr.tick); tmr.tick = null; tmr.running = false;
+      const t = tmrTech();
+      if (tmr.phase === 'work') {
+        tmr.done++;
+        const goLong = t.cycle > 1 && tmr.done % t.cycle === 0;
+        tmr.phase = goLong ? 'long' : 'short';
+        tmr.total = tmr.remaining = goLong ? t.long : t.short;
+      } else {
+        tmr.phase = 'work';
+        tmr.total = tmr.remaining = t.work;
+      }
+      tmrDraw();
+      if (wasRunning) tmrStart();
+    }
+
+    function selectTech(key) {
+      clearInterval(tmr.tick); tmr.tick = null; tmr.running = false;
+      tmr.tech = key; tmr.phase = 'work'; tmr.done = 0;
+      tmr.total = tmr.remaining = TECHS[key].work;
+      document.querySelectorAll('.tech-tab').forEach(b =>
+        b.classList.toggle('active', b.dataset.tech === key));
+      document.getElementById('techDesc').textContent = TECHS[key].desc;
+      tmrDraw();
+    }
+
+    function chime(workDone) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        (workDone ? [880, 1100] : [660, 880]).forEach((f, i) => {
+          const osc = ctx.createOscillator(), gain = ctx.createGain();
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.frequency.value = f; osc.type = 'sine';
+          const t = ctx.currentTime + i * 0.18;
+          gain.gain.setValueAtTime(0, t);
+          gain.gain.linearRampToValueAtTime(0.25, t + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+          osc.start(t); osc.stop(t + 0.6);
+        });
+      } catch(e) {}
+    }
+
+    function pushNotif(msg) {
+      try {
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted')
+          new Notification('Daily Todo', { body: msg });
+      } catch(e) {}
+    }
+
+    // ─── INIT ────────────────────────────────────────────────────────
+    function init() {
+      load();
+      applyLayout(activeLayout(), false);
+      renderDate();
+      render();
+
+      // Add task
+      const input = document.getElementById('taskInput');
+      document.getElementById('addBtn').addEventListener('click', () => {
+        if (addTask(input.value)) input.value = '';
+        input.focus();
+      });
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          if (addTask(input.value)) input.value = '';
+        }
+      });
+
+      // Auto-rotate toggle
+      document.getElementById('autoToggle').addEventListener('click', () => {
+        state.autoRotate = !state.autoRotate;
+        if (state.autoRotate) state.pinned = dayOfYear() % 5;
+        save();
+        applyLayout(activeLayout(), true);
+      });
+
+      // Layout dots
+      document.querySelectorAll('.dot-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = +btn.dataset.t;
+          state.autoRotate = false;
+          state.pinned = target;
+          save();
+          applyLayout(target, true);
+        });
+      });
+
+      // Timer
+      document.getElementById('tPlay').addEventListener('click', () => {
+        tmr.running ? tmrPause() : tmrStart();
+      });
+      document.getElementById('tReset').addEventListener('click', tmrReset);
+      document.getElementById('tSkip').addEventListener('click', tmrSkip);
+      document.querySelectorAll('.tech-tab').forEach(tab => {
+        tab.addEventListener('click', () => selectTech(tab.dataset.tech));
+      });
+      tmrDraw();
+      renderExams();
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
